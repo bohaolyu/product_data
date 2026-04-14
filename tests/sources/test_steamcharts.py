@@ -42,3 +42,18 @@ def test_fetch_pc_ccu_end_boundary():
     months = sorted({r["date"] for r in out["timeseries"] if r["metric"]=="ccu_avg"})
     # Both October and November are included (their month-start is within [2023-10, 2023-11]).
     assert months == ["2023-10-01", "2023-11-01"]
+
+@responses.activate
+def test_fetch_pc_ccu_end_boundary_inclusive():
+    """Month whose first-day equals end.replace(day=1) should be included."""
+    responses.get(
+        "https://steamcharts.com/app/570/chart-data.json",
+        json=json.loads(FIXTURE.read_text()),
+        status=200)
+    # end is mid-November — November sample (2023-11-01) should still be included
+    out = fetch_pc_ccu("570", start=date(2023,10,1), end=date(2023,11,15))
+    avgs = [r for r in out["timeseries"] if r["metric"] == "ccu_avg"]
+    dates = sorted(r["date"] for r in avgs)
+    assert "2023-10-01" in dates
+    assert "2023-11-01" in dates
+    assert "2023-12-01" not in dates  # past end month

@@ -83,3 +83,49 @@ def test_run_fetch_empty_data_but_no_errors_is_ok(tmp_path, mocker):
     res = run_fetch(platform="mobile", product=prod, regions=["CN"],
                     start=date(2024,10,1), end=date(2024,10,1), out_dir=tmp_path)
     assert res["status"] == "ok"
+
+
+def _fake_mobile_fail(*_, **__):
+    return {"timeseries":[], "rankings":[], "warnings":[
+        {"source":"sensor_tower","level":"error","message":"500"}]}
+def _fake_baidu_fail(*_, **__):
+    return {"timeseries":[], "warnings":[
+        {"source":"baidu_index","level":"error","message":"500"}]}
+def _fake_trends_fail(*_, **__):
+    return {"timeseries":[], "warnings":[
+        {"source":"google_trends","level":"error","message":"500"}]}
+def _fake_douyin_fail(*_, **__):
+    return {"timeseries":[], "warnings":[
+        {"source":"douyin_index","level":"error","message":"500"}]}
+
+def test_run_fetch_empty_data_no_errors_is_still_ok(tmp_path, mocker):
+    """Empty result with no errors should be ok (just means nothing in range), not error."""
+    def empty_mobile(*_, **__):
+        return {"timeseries":[], "rankings":[], "warnings":[]}
+    def empty_baidu(*_, **__): return {"timeseries":[], "warnings":[]}
+    def empty_trends(*_, **__): return {"timeseries":[], "warnings":[]}
+    def empty_douyin(*_, **__): return {"timeseries":[], "warnings":[]}
+    mocker.patch("scripts.fetch.fetch_mobile", side_effect=empty_mobile)
+    mocker.patch("scripts.fetch.fetch_baidu_index", side_effect=empty_baidu)
+    mocker.patch("scripts.fetch.fetch_google_trends", side_effect=empty_trends)
+    mocker.patch("scripts.fetch.fetch_douyin_index", side_effect=empty_douyin)
+    mocker.patch.dict("os.environ", {"SENSOR_TOWER_TOKEN":"x"})
+    res = run_fetch(platform="mobile", product=_PROD_MOBILE,
+                    regions=["CN"], start=date(2024,10,1), end=date(2024,10,1),
+                    out_dir=tmp_path)
+    assert res["status"] == "ok"
+    assert res["json_path"].exists()
+
+def test_run_fetch_all_sources_error_returns_error_with_json_path(tmp_path, mocker):
+    """When every attempted source errors, status=error but json_path still set."""
+    mocker.patch("scripts.fetch.fetch_mobile", side_effect=_fake_mobile_fail)
+    mocker.patch("scripts.fetch.fetch_baidu_index", side_effect=_fake_baidu_fail)
+    mocker.patch("scripts.fetch.fetch_google_trends", side_effect=_fake_trends_fail)
+    mocker.patch("scripts.fetch.fetch_douyin_index", side_effect=_fake_douyin_fail)
+    mocker.patch.dict("os.environ", {"SENSOR_TOWER_TOKEN":"x"})
+    res = run_fetch(platform="mobile", product=_PROD_MOBILE,
+                    regions=["CN"], start=date(2024,10,1), end=date(2024,10,1),
+                    out_dir=tmp_path)
+    assert res["status"] == "error"
+    assert res["json_path"] is not None
+    assert res["json_path"].exists()
