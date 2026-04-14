@@ -115,8 +115,10 @@ def run_fetch(*, platform: str, product: dict, regions: list[str],
                          encoding="utf-8")
     md_path.write_text(render_summary(doc), encoding="utf-8")
 
-    any_data = bool(timeseries) or bool(rankings)
-    return {"status": "ok" if any_data else "error",
-            "error": None if any_data else "all sources returned empty",
+    # Decide status: error only if every attempted source errored out.
+    errored_sources = {w["source"] for w in warnings if w.get("level") == "error"}
+    all_errored = bool(sources_used) and set(sources_used).issubset(errored_sources)
+    return {"status": "error" if all_errored else "ok",
+            "error": "all data sources failed — see warnings" if all_errored else None,
             "json_path": json_path, "md_path": md_path,
             "warnings": warnings}

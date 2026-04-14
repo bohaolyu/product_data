@@ -129,9 +129,14 @@ def main(argv: list[str] | None = None) -> int:
     res = run_fetch(platform=args.platform, product=prod, regions=regions,
                     start=start, end=end, out_dir=args.out)
     if res["status"] != "ok":
-        _emit_stdout_json({"status":"error", "error": res.get("error"),
+        payload = {"status":"error", "error": res.get("error"),
             "stage": res.get("stage","fetch"),
-            "warnings": res.get("warnings", [])})
+            "warnings": res.get("warnings", [])}
+        if res.get("json_path"):
+            payload["json_path"] = str(res["json_path"])
+        if res.get("md_path"):
+            payload["md_path"] = str(res["md_path"])
+        _emit_stdout_json(payload)
         return 4
     _emit_stdout_json({
         "status":"ok",

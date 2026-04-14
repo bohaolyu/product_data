@@ -42,3 +42,44 @@ def test_run_fetch_mobile_cn(tmp_path, mocker):
     assert any(w["source"]=="douyin_index" for w in doc["warnings"])
     md = res["md_path"].read_text(encoding="utf-8")
     assert "原神" in md
+
+
+def test_run_fetch_all_sources_error_yields_error_status(tmp_path, mocker):
+    def _err_mobile(*args, **kwargs):
+        return {"timeseries":[], "rankings":[],
+                "warnings":[{"source":"sensor_tower","level":"error","message":"fail"}]}
+    def _err_baidu(*args, **kwargs):
+        return {"timeseries":[], "warnings":[
+            {"source":"baidu_index","level":"error","message":"fail"}]}
+    def _err_douyin(*args, **kwargs):
+        return {"timeseries":[], "warnings":[
+            {"source":"douyin_index","level":"error","message":"fail"}]}
+    def _ok_empty_trends(*args, **kwargs):
+        return {"timeseries":[], "warnings":[]}
+    mocker.patch("scripts.fetch.fetch_mobile", side_effect=_err_mobile)
+    mocker.patch("scripts.fetch.fetch_baidu_index", side_effect=_err_baidu)
+    mocker.patch("scripts.fetch.fetch_google_trends", side_effect=_ok_empty_trends)
+    mocker.patch("scripts.fetch.fetch_douyin_index", side_effect=_err_douyin)
+    mocker.patch.dict("os.environ", {"SENSOR_TOWER_TOKEN":"x"})
+    prod = {"name_input":"X","name_cn":"X","name_en":"X",
+            "mobile":{"ios_app_id":"1","google_play_id":None,"category":"1"}}
+    res = run_fetch(platform="mobile", product=prod, regions=["CN"],
+                    start=date(2024,10,1), end=date(2024,10,1), out_dir=tmp_path)
+    assert res["status"] == "error"
+
+
+def test_run_fetch_empty_data_but_no_errors_is_ok(tmp_path, mocker):
+    def _empty(*args, **kwargs):
+        return {"timeseries":[], "rankings":[], "warnings":[]}
+    def _empty2(*args, **kwargs):
+        return {"timeseries":[], "warnings":[]}
+    mocker.patch("scripts.fetch.fetch_mobile", side_effect=_empty)
+    mocker.patch("scripts.fetch.fetch_baidu_index", side_effect=_empty2)
+    mocker.patch("scripts.fetch.fetch_google_trends", side_effect=_empty2)
+    mocker.patch("scripts.fetch.fetch_douyin_index", side_effect=_empty2)
+    mocker.patch.dict("os.environ", {"SENSOR_TOWER_TOKEN":"x"})
+    prod = {"name_input":"X","name_cn":"X","name_en":"X",
+            "mobile":{"ios_app_id":"1","google_play_id":None,"category":"1"}}
+    res = run_fetch(platform="mobile", product=prod, regions=["CN"],
+                    start=date(2024,10,1), end=date(2024,10,1), out_dir=tmp_path)
+    assert res["status"] == "ok"
