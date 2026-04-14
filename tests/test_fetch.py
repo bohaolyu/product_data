@@ -32,6 +32,8 @@ def test_run_fetch_mobile_cn(tmp_path, mocker):
     mocker.patch("scripts.fetch.fetch_baidu_index", side_effect=_fake_baidu)
     mocker.patch("scripts.fetch.fetch_google_trends", side_effect=_fake_trends)
     mocker.patch("scripts.fetch.fetch_douyin_index", side_effect=_fake_douyin)
+    mocker.patch("scripts.fetch.fetch_feigua_bili",
+                 return_value={"timeseries":[], "warnings":[]})
     mocker.patch.dict("os.environ", {"SENSOR_TOWER_TOKEN":"x"})
     res = run_fetch(platform="mobile", product=_PROD_MOBILE,
                     regions=["CN"], start=date(2024,10,1), end=date(2024,10,1),
@@ -65,6 +67,9 @@ def test_run_fetch_all_sources_error_yields_error_status(tmp_path, mocker):
     mocker.patch("scripts.fetch.fetch_baidu_index", side_effect=_err_baidu)
     mocker.patch("scripts.fetch.fetch_google_trends", side_effect=_ok_empty_trends)
     mocker.patch("scripts.fetch.fetch_douyin_index", side_effect=_err_douyin)
+    mocker.patch("scripts.fetch.fetch_feigua_bili",
+                 return_value={"timeseries":[], "warnings":[
+                     {"source":"feigua_bili","level":"error","message":"fail"}]})
     mocker.patch.dict("os.environ", {"SENSOR_TOWER_TOKEN":"x"})
     prod = {"name_input":"X","name_cn":"X","name_en":"X",
             "mobile":{"ios_app_id":"1","google_play_id":None,"category":"1"}}
@@ -83,6 +88,7 @@ def test_run_fetch_empty_data_but_no_errors_is_ok(tmp_path, mocker):
     mocker.patch("scripts.fetch.fetch_baidu_index", side_effect=_empty2)
     mocker.patch("scripts.fetch.fetch_google_trends", side_effect=_empty2)
     mocker.patch("scripts.fetch.fetch_douyin_index", side_effect=_empty2)
+    mocker.patch("scripts.fetch.fetch_feigua_bili", side_effect=_empty2)
     mocker.patch.dict("os.environ", {"SENSOR_TOWER_TOKEN":"x"})
     prod = {"name_input":"X","name_cn":"X","name_en":"X",
             "mobile":{"ios_app_id":"1","google_play_id":None,"category":"1"}}
@@ -116,6 +122,7 @@ def test_run_fetch_empty_data_no_errors_is_still_ok(tmp_path, mocker):
     mocker.patch("scripts.fetch.fetch_baidu_index", side_effect=empty_baidu)
     mocker.patch("scripts.fetch.fetch_google_trends", side_effect=empty_trends)
     mocker.patch("scripts.fetch.fetch_douyin_index", side_effect=empty_douyin)
+    mocker.patch("scripts.fetch.fetch_feigua_bili", side_effect=empty_douyin)
     mocker.patch.dict("os.environ", {"SENSOR_TOWER_TOKEN":"x"})
     res = run_fetch(platform="mobile", product=_PROD_MOBILE,
                     regions=["CN"], start=date(2024,10,1), end=date(2024,10,1),
@@ -132,6 +139,9 @@ def test_run_fetch_all_sources_error_returns_error_with_json_path(tmp_path, mock
     mocker.patch("scripts.fetch.fetch_baidu_index", side_effect=_fake_baidu_fail)
     mocker.patch("scripts.fetch.fetch_google_trends", side_effect=_fake_trends_fail)
     mocker.patch("scripts.fetch.fetch_douyin_index", side_effect=_fake_douyin_fail)
+    mocker.patch("scripts.fetch.fetch_feigua_bili",
+                 return_value={"timeseries":[], "warnings":[
+                     {"source":"feigua_bili","level":"error","message":"fail"}]})
     mocker.patch.dict("os.environ", {"SENSOR_TOWER_TOKEN":"x"})
     res = run_fetch(platform="mobile", product=_PROD_MOBILE,
                     regions=["CN"], start=date(2024,10,1), end=date(2024,10,1),

@@ -17,6 +17,7 @@ from scripts.sources.vgi import fetch_vgi
 from scripts.sources.baidu_index import fetch_baidu_index
 from scripts.sources.google_trends import fetch_google_trends
 from scripts.sources.douyin_index import fetch_douyin_index
+from scripts.sources.feigua_bili import fetch_feigua_bili
 
 
 def _safe_name(s: str) -> str:
@@ -104,11 +105,18 @@ def run_fetch(*, platform: str, product: dict, regions: list[str],
         d_ = fetch_douyin_index(cn_keyword, start, end)
         timeseries += d_["timeseries"]; warnings += d_["warnings"]
         sources_used.append("douyin_index")
+        # 飞瓜 B 站版 (CN-only): needs feigua_base_id from product cache
+        feigua_base_id = (product.get("bili") or {}).get("feigua_base_id")
+        f_ = fetch_feigua_bili(feigua_base_id, start, end)
+        timeseries += f_["timeseries"]; warnings += f_["warnings"]
+        sources_used.append("feigua_bili")
     else:
         warnings.append({"source":"baidu_index","level":"info",
             "message":"本次未包含 CN 区域,跳过百度指数"})
         warnings.append({"source":"douyin_index","level":"info",
             "message":"本次未包含 CN 区域,跳过抖音指数"})
+        warnings.append({"source":"feigua_bili","level":"info",
+            "message":"本次未包含 CN 区域,跳过飞瓜B站"})
 
     overseas = [r.upper() for r in regions if r.upper() != "CN"]
     if overseas:

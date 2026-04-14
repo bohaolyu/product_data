@@ -153,11 +153,21 @@ def chromium_persistent_context(user_data_dir: str | Path,
     user_data_dir.mkdir(parents=True, exist_ok=True)
 
     with sync_playwright() as p:
-        launch_kwargs: dict = {
-            "headless": headless,
-            "args": list(_LAUNCH_ARGS),
-            **_COMMON_CTX_KWARGS,
-        }
+        if prefer_real_chrome:
+            # Full fingerprint spoof — real Chrome + custom UA/viewport.
+            launch_kwargs: dict = {
+                "headless": headless,
+                "args": list(_LAUNCH_ARGS),
+                **_COMMON_CTX_KWARGS,
+            }
+        else:
+            # Bundled Chromium — use its natural UA/version, minimal args.
+            # Sites that check UA vs actual browser version will pass.
+            launch_kwargs = {
+                "headless": headless,
+                "args": ["--no-first-run", "--no-default-browser-check"],
+                "viewport": {"width": 1366, "height": 900},
+            }
         if prefer_real_chrome:
             try:
                 ctx = p.chromium.launch_persistent_context(

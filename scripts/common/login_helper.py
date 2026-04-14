@@ -28,6 +28,8 @@ def wait_until_logged_in(
     poll_interval: float = 1.5,
     settle_seconds: float = 3.0,
     persistent_user_data_dir: str | Path | None = None,
+    stealth: bool = True,
+    prefer_real_chrome: bool = True,
 ) -> bool:
     """Open a headful browser, poll until user logs in, save storage_state.
 
@@ -60,9 +62,12 @@ def wait_until_logged_in(
         except Exception:
             pass
 
-    cm = (chromium_persistent_context(persistent_user_data_dir, headless=False)
+    cm = (chromium_persistent_context(persistent_user_data_dir, headless=False,
+                                      stealth=stealth,
+                                      prefer_real_chrome=prefer_real_chrome)
           if persistent_user_data_dir
-          else chromium_context(headless=False))
+          else chromium_context(headless=False, stealth=stealth,
+                                prefer_real_chrome=prefer_real_chrome))
     with cm as (_browser, ctx, page):
         if success_xhr_url_substr:
             page.on("response", _on_resp)
