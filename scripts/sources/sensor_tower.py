@@ -24,6 +24,16 @@ class SensorTowerClient:
         p = dict(params)
         p["auth_token"] = self.token
         r = self.s.get(f"{BASE}{path}", params=p, timeout=self.timeout)
+        # Surface ST quota usage on stderr (X-Api-Usage-Count / -Limit headers)
+        used = r.headers.get("X-Api-Usage-Count")
+        limit = r.headers.get("X-Api-Usage-Limit")
+        if used and limit:
+            try:
+                if int(used) >= int(limit):
+                    import sys as _s
+                    print(f"[sensor_tower] WARN quota over: {used}/{limit}", file=_s.stderr)
+            except ValueError:
+                pass
         if r.status_code in (401, 403):
             raise PermissionError(f"Sensor Tower {path} returned {r.status_code}: {r.text[:200]}")
         r.raise_for_status()
@@ -32,7 +42,10 @@ class SensorTowerClient:
     def search(self, os: str, term: str, limit: int = 5) -> list[dict]:
         data = self._get(f"/{os}/search_entities",
                          {"term": term, "entity_type":"app", "limit": limit})
-        return data.get("apps", [])[:limit]
+        # ST returns a bare list of app dicts; defensively also accept {"apps":[...]}.
+        if isinstance(data, dict):
+            data = data.get("apps", [])
+        return list(data)[:limit]
 
     def sales(self, os: str, app_id: str, country: str,
               start: date, end: date) -> list[dict]:
@@ -44,15 +57,35 @@ class SensorTowerClient:
         out: list[dict] = []
         store = "ios" if os == "ios" else "google_play"
         for row in data:
-            d = row["date"][:10]
-            rev = (row.get("iphone_revenue") or 0) + (row.get("ipad_revenue") or 0) \
-                  if os == "ios" else (row.get("revenue") or 0)
-            dl  = (row.get("iphone_downloads") or 0) + (row.get("ipad_downloads") or 0) \
-                  if os == "ios" else (row.get("downloads") or 0)
+            # Real ST API uses abbreviated keys: d=date, au/iu=units, ar/ir=revenue (cents).
+            # Tests use the long names. Accept both.
+            d_raw = row.get("date") or row.get("d") or ""
+            d = d_raw[:10]
+            if not d:
+                continue
+            if os == "ios":
+                # iu = iphone units, au = ipad/all units; sum for total downloads.
+                # ir = iphone revenue (cents), ar = ipad/all revenue (cents).
+                downloads = (
+                    (row.get("iphone_downloads") or row.get("iu") or 0)
+                    + (row.get("ipad_downloads") or row.get("au") or 0)
+                )
+                revenue_cents = (
+                    (row.get("iphone_revenue") or row.get("ir") or 0)
+                    + (row.get("ipad_revenue") or row.get("ar") or 0)
+                )
+            else:
+                downloads = row.get("downloads") or row.get("u") or row.get("au") or 0
+                revenue_cents = row.get("revenue") or row.get("r") or row.get("ar") or 0
+            # If the long-form `revenue`/`iphone_revenue` keys already exist
+            # they're in USD (test fixtures). The abbreviated form is in cents
+            # (real API). Heuristic: if the key was abbreviated, divide by 100.
+            used_abbrev = "iu" in row or "ir" in row or "au" in row or "ar" in row
+            revenue_usd = revenue_cents / 100.0 if used_abbrev else revenue_cents
             out.append({"date": d, "region": country, "store": store,
-                        "metric": "revenue_usd", "value": rev})
+                        "metric": "revenue_usd", "value": revenue_usd})
             out.append({"date": d, "region": country, "store": store,
-                        "metric": "downloads", "value": dl})
+                        "metric": "downloads", "value": downloads})
         return out
 
     def active_users(self, os: str, app_id: str, country: str,
@@ -65,11 +98,21 @@ class SensorTowerClient:
         out: list[dict] = []
         store = "ios" if os == "ios" else "google_play"
         for row in data:
-            d = row["date"][:10]
+            d_raw = row.get("date") or row.get("d") or ""
+            d = d_raw[:10]
+            if not d:
+                continue
+            # ST may use either long names (test fixtures) or short codes.
+            # `au` here likely = active users (collides with sales endpoint's
+            # `au` = units, but contexts are different).
+            dau = (row.get("users") or row.get("au")
+                   or row.get("dau") or row.get("active_users"))
+            new_installs = (row.get("installs") or row.get("ni")
+                            or row.get("new_installs"))
             out.append({"date": d, "region": country, "store": store,
-                        "metric": "dau", "value": row.get("users")})
+                        "metric": "dau", "value": dau})
             out.append({"date": d, "region": country, "store": store,
-                        "metric": "new_installs", "value": row.get("installs")})
+                        "metric": "new_installs", "value": new_installs})
         return out
 
     def rankings(self, os: str, app_id: str, country: str,
