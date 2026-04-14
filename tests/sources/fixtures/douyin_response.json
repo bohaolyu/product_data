@@ -1,0 +1,10 @@
+{
+  "status_code": 0,
+  "data": {
+    "keyword": "原神",
+    "trends": [
+      {"datetime":"2024-10-01","value":892345},
+      {"datetime":"2024-10-02","value":910000}
+    ]
+  }
+}
