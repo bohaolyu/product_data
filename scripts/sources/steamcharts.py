@@ -25,7 +25,7 @@ def fetch_pc_ccu(steam_app_id: str, start: date, end: date) -> dict:
             continue
         ms, avg = item[0], item[1]
         d = datetime.fromtimestamp(ms/1000, tz=timezone.utc).date().replace(day=1)
-        if d < start.replace(day=1) or d > end:
+        if d < start.replace(day=1) or d > end.replace(day=1):
             continue
         ts.append({"date": d.isoformat(), "region":"global",
                    "store":"steamcharts", "metric":"ccu_avg",

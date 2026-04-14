@@ -28,3 +28,17 @@ def test_fetch_pc_ccu_404_produces_warning():
     out = fetch_pc_ccu("999999", start=date(2024,1,1), end=date(2024,3,1))
     assert out["timeseries"] == []
     assert any(w["level"]=="error" for w in out["warnings"])
+
+@responses.activate
+def test_fetch_pc_ccu_end_boundary():
+    # sample months: 2023-10, 2023-11, 2023-12
+    responses.get(
+        "https://steamcharts.com/app/570/chart-data.json",
+        json=json.loads(FIXTURE.read_text()),
+        status=200)
+    # Query ends mid-November. Under old code, Nov is included but Dec excluded (ok),
+    # but Oct is included even if start is late-Oct. New code: filter by month-start.
+    out = fetch_pc_ccu("570", start=date(2023,10,20), end=date(2023,11,15))
+    months = sorted({r["date"] for r in out["timeseries"] if r["metric"]=="ccu_avg"})
+    # Both October and November are included (their month-start is within [2023-10, 2023-11]).
+    assert months == ["2023-10-01", "2023-11-01"]
