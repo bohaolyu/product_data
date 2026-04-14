@@ -1,0 +1,26 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(domain:app.sensortower.com)",
+      "WebFetch(domain:docs.sensortower.com)",
+      "WebSearch",
+      "WebFetch(domain:sensortower.com)",
+      "Bash(python -m venv .venv)",
+      "Bash(.venv/Scripts/python -m pytest tests/sources/test_vgi_parser.py tests/sources/test_baidu_parser.py tests/sources/test_douyin_parser.py -v)",
+      "Bash(.venv/Scripts/python -m pytest -v)",
+      "Bash(.venv/Scripts/python -m pytest tests/test_fetch.py -v)",
+      "Bash(.venv/Scripts/python -m pytest tests/test_cli.py -v)",
+      "Bash(python -c \"s='原神'; print\\(''.join\\(c if c.isalnum\\(\\) or c in '-_' else '_' for c in s\\)\\)\")",
+      "Bash(python -c \"import sys; sys.stdout.reconfigure\\(encoding='utf-8'\\); s='原神'; print\\(''.join\\(c if c.isalnum\\(\\) or c in '-_' else '_' for c in s\\)\\)\")",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(python3 -c \"from datetime import datetime, timezone; print\\([datetime.fromtimestamp\\(ms/1000, tz=timezone.utc\\).date\\(\\) for ms in [1696118400000, 1698796800000, 1701388800000]]\\)\")",
+      "Bash(python -c \"import json; d=json.load\\(open\\('.auth/vgi.json',encoding='utf-8'\\)\\); print\\('cookies:', len\\(d.get\\('cookies',[]\\)\\)\\); print\\('origins:', len\\(d.get\\('origins',[]\\)\\)\\)\")",
+      "Bash(python -c \"import json; d=json.load\\(open\\('.auth/baidu.json',encoding='utf-8'\\)\\); print\\('cookies:', len\\(d['cookies']\\)\\); print\\('baidu cookies:', [c['name'] for c in d['cookies'] if 'baidu' in c.get\\('domain',''\\).lower\\(\\)][:15]\\)\")",
+      "Bash(python -c \"import json; d=json.load\\(open\\('.auth/baidu.json',encoding='utf-8'\\)\\); auth=[c['name'] for c in d['cookies'] if c['name'] in \\('BDUSS','BDUSS_BFESS','STOKEN','PTOKEN'\\)]; print\\('auth cookies present:', auth\\); print\\('total cookies:', len\\(d['cookies']\\)\\)\")",
+      "Bash(python -c \"import json; d=json.load\\(open\\('.auth/douyin.json',encoding='utf-8'\\)\\); auth=[c['name'] for c in d['cookies'] if c['name'] in \\('sessionid','sessionid_ss','sid_guard','sid_tt','uid_tt','ttwid'\\)]; print\\('auth cookies:', auth\\); print\\('total:', len\\(d['cookies']\\)\\)\")",
+      "Bash(python -c ':*)",
+      "Bash(python -c \"import json; d=json.load\\(open\\('.auth/baidu.json',encoding='utf-8'\\)\\); print\\('cookies:', len\\(d['cookies']\\)\\); print\\('names:', sorted\\(set\\(c['name'] for c in d['cookies']\\)\\)\\)\")"
+    ]
+  }
+}

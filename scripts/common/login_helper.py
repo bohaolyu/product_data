@@ -23,27 +23,45 @@ def wait_until_logged_in(
     require_url_fragment: str | None = None,
     auth_cookie_names: tuple[str, ...] = (),
     auth_cookie_domain_substr: str | None = None,
+    success_xhr_url_substr: str | None = None,
     timeout_seconds: int = 600,
     poll_interval: float = 1.5,
     settle_seconds: float = 3.0,
 ) -> bool:
     """Open a headful browser, poll until user logs in, save storage_state.
 
-    Detection is OR-of-signals — login is considered done when ANY of:
-      1. URL no longer matches `login_url_fragments` AND contains
-         `require_url_fragment` (URL-based; works for sites that fully
-         redirect on login).
-      2. The browser context has a cookie whose name is in `auth_cookie_names`
-         (and, if given, whose domain contains `auth_cookie_domain_substr`)
-         with a non-empty value (cookie-based; works for sites where auth
-         happens via an OAuth popup that doesn't navigate the main tab).
+    Detection priority (strongest first — only one needs to fire):
+      1. **success_xhr_url_substr** — when an XHR whose URL contains this
+         substring responds with status 200 and a non-empty body. This is
+         the strongest signal: it means the data API actually accepted the
+         session. Use it whenever you know the site's data endpoint.
+      2. **auth_cookie_names** — a cookie with one of these names exists
+         (and matches optional `auth_cookie_domain_substr`). Less reliable;
+         some sites set "session" cookies pre-login.
+      3. **URL match** — URL contains `require_url_fragment` and none of
+         `login_url_fragments`. Weakest; many sites overlay login on the
+         same URL without redirecting.
 
     Returns True on success, False on timeout.
     """
     auth_path = Path(auth_path)
     auth_path.parent.mkdir(parents=True, exist_ok=True)
 
+    xhr_seen: dict[str, bool] = {"hit": False}
+
+    def _on_resp(resp):
+        if not success_xhr_url_substr:
+            return
+        try:
+            if (success_xhr_url_substr in resp.url and resp.ok
+                    and len(resp.body() or b"") > 50):
+                xhr_seen["hit"] = True
+        except Exception:
+            pass
+
     with chromium_context(headless=False) as (_browser, ctx, page):
+        if success_xhr_url_substr:
+            page.on("response", _on_resp)
         page.goto(target_url, timeout=60_000)
         print(f"[{site}] 浏览器已打开 {target_url}", flush=True)
         print(f"[{site}] 请在浏览器中完成登录(包括 OAuth / 扫码 / MFA)。",
@@ -98,11 +116,11 @@ def wait_until_logged_in(
                               f"@ {c.get('domain')}", flush=True)
                         break
 
-            # Decision: when auth_cookie_names is provided, REQUIRE the cookie
-            # signal — many sites (百度指数, 抖音指数, ST /vgi) render their
-            # main page without redirecting to a login URL, so URL alone gives
-            # false positives. URL is then only used for logging context.
-            if auth_cookie_names:
+            # Decision: prefer XHR signal > cookie signal > URL signal.
+            # XHR is only true when a real data response came back authenticated.
+            if success_xhr_url_substr:
+                logged_in = xhr_seen["hit"]
+            elif auth_cookie_names:
                 logged_in = cookies_ok
             else:
                 logged_in = url_ok
