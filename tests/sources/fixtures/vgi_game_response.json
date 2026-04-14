@@ -1,0 +1,19 @@
+{
+  "game": {"id":"genshin-impact","name":"Genshin Impact"},
+  "sales": {
+    "units_sold_total": 3400000,
+    "revenue_total_usd": 120000000,
+    "daily": [
+      {"date":"2024-10-01","units_sold":10000,"revenue_usd":350000},
+      {"date":"2024-10-02","units_sold":9500, "revenue_usd":340000}
+    ]
+  },
+  "wishlist": {
+    "rank_current": 87,
+    "count_current_estimated": 125000,
+    "history": [
+      {"date":"2024-10-01","rank":92,"count":119000},
+      {"date":"2024-10-02","rank":90,"count":122000}
+    ]
+  }
+}
