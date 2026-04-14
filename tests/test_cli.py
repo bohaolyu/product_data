@@ -29,5 +29,5 @@ def test_cli_full_args_dispatches(tmp_path, mocker, monkeypatch):
                                 "category":"x"}})
     rc = cli_mod.main(["--platform","mobile","--product","原神",
                        "--regions","CN","--start","2024-10-01","--end","2024-10-01",
-                       "--out",str(tmp_path),"--no-interactive"])
+                       "--out",str(tmp_path)])
     assert rc == 0

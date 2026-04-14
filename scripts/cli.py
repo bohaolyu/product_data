@@ -25,8 +25,7 @@ def _emit_stdout_json(payload: dict) -> None:
     print(json.dumps(payload, ensure_ascii=False, default=str), flush=True)
 
 
-def _resolve_product(platform: str, name: str,
-                     interactive: bool) -> Optional[dict]:
+def _resolve_product(platform: str, name: str) -> Optional[dict]:
     """Return a product dict with IDs filled. Use cache if present."""
     cache = ProductCache(CACHE_PATH)
     hit = cache.get(name)
@@ -44,13 +43,6 @@ def _resolve_product(platform: str, name: str,
             return None
         first_ios = ios_cands[0] if ios_cands else {}
         first_and = and_cands[0] if and_cands else {}
-        if interactive:
-            print("[产品候选 iOS]", file=sys.stderr)
-            for i, c in enumerate(ios_cands, 1):
-                print(f"  {i}. {c.get('name')} by {c.get('publisher_name')} "
-                      f"({c.get('app_id')})", file=sys.stderr)
-            print("自动选取第 1 项(非交互:用 --no-interactive 跳过候选确认)",
-                  file=sys.stderr)
         entry = {
             "name_input": name,
             "name_cn": name,
@@ -89,8 +81,6 @@ def build_parser() -> argparse.ArgumentParser:
                    help="YYYY-MM-DD / 2024Q4 / 过去3个月 / 最近30天")
     p.add_argument("--end", default=None)
     p.add_argument("--out", default="output")
-    p.add_argument("--no-interactive", action="store_true",
-                   help="非交互模式;产品候选自动取第一个")
     return p
 
 
@@ -118,8 +108,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         regions = ["global"]
 
-    prod = _resolve_product(args.platform, args.product,
-                            interactive=not args.no_interactive)
+    prod = _resolve_product(args.platform, args.product)
     if not prod:
         _emit_stdout_json({"status":"error",
             "error":f"未能定位产品 {args.product!r};请核对名称或手工编辑 {CACHE_PATH}",
