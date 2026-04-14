@@ -89,7 +89,8 @@ def fetch_vgi(steam_app_id: str, product_name: str,
             slug = product_name.lower().replace(" ", "-")
             page.goto(f"{BASE_URL}/game/{slug}", wait_until="networkidle",
                       timeout=60_000)
-            if "/login" in page.url or "/signin" in page.url:
+            url_lower = page.url.lower()
+            if "/login" in url_lower or "sign_in" in url_lower or "sign-in" in url_lower:
                 raise RuntimeError("VGI login state expired")
     except RuntimeError as e:
         return {"timeseries":[], "rankings":[],
