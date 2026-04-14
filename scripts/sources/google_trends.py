@@ -23,7 +23,7 @@ def _make_trendreq() -> TrendReq:
     return TrendReq(hl="en-US", tz=480, timeout=(10, 30))
 
 
-def _query_one_region(keyword: str, region: str, timeframe: str,
+def _query_one_region(keyword: str, geo: str, timeframe: str,
                       max_attempts: int = 4) -> tuple[pd.DataFrame | None, str | None]:
     """Query a single region with manual exponential backoff on 429 errors.
     Returns (dataframe, error_message). DataFrame is None if all attempts failed.
@@ -32,7 +32,7 @@ def _query_one_region(keyword: str, region: str, timeframe: str,
     for attempt in range(1, max_attempts + 1):
         try:
             pt = _make_trendreq()
-            pt.build_payload([keyword], timeframe=timeframe, geo=region.upper())
+            pt.build_payload([keyword], timeframe=timeframe, geo=geo)
             df = pt.interest_over_time()
             return df, None
         except Exception as e:
@@ -57,10 +57,12 @@ def fetch_google_trends(keyword: str, regions: list[str],
             warnings.append({"source":"google_trends","level":"info",
                 "message":"CN 区域无 Google Trends 数据,跳过"})
             continue
+        # Map "global" / "GLOBAL" to empty string (pytrends worldwide).
+        geo = "" if region.upper() in ("GLOBAL", "WORLDWIDE", "WW") else region.upper()
         # Stagger requests across regions to avoid burst rate-limit
         if i > 0:
             time.sleep(2 + random.uniform(0, 1))
-        df, err = _query_one_region(keyword, region.upper(), timeframe)
+        df, err = _query_one_region(keyword, geo, timeframe)
         if err:
             warnings.append({"source":"google_trends","level":"error",
                 "message":f"{region} 查询失败: {err}"})
@@ -74,7 +76,8 @@ def fetch_google_trends(keyword: str, regions: list[str],
         series = df[keyword]
         for ts, val in series.items():
             d = pd.to_datetime(ts).date()
-            timeseries.append({"date": d.isoformat(), "region": region.upper(),
+            timeseries.append({"date": d.isoformat(),
+                "region": geo or "global",
                 "store":"google_trends","metric":"search_index_relative",
                 "value": int(val)})
     warnings.append({"source":"google_trends","level":"info",

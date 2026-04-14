@@ -98,7 +98,12 @@ def run_fetch(*, platform: str, product: dict, regions: list[str],
     cn_keyword = product.get("name_cn") or product["name_input"]
     en_keyword = product.get("name_en") or product["name_input"]
 
-    if any(r.upper() == "CN" for r in regions):
+    # Fire CN-only generic sources whenever EITHER:
+    #   - mobile query includes CN region, OR
+    #   - PC query (PC products are usually globally available, with CN audience
+    #     visible on baidu/feigua even though Steam is "global")
+    cn_relevant = any(r.upper() == "CN" for r in regions) or platform == "pc"
+    if cn_relevant:
         b = fetch_baidu_index(cn_keyword, start, end)
         timeseries += b["timeseries"]; warnings += b["warnings"]
         sources_used.append("baidu_index")

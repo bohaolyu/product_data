@@ -83,19 +83,21 @@ def fetch_vgi(steam_app_id: str, product_name: str,
             except Exception:
                 pass
 
+    final_url = ""
     try:
         with chromium_context(storage_state=AUTH_PATH, headless=True) as (_, _, page):
             page.on("response", _on_response)
             slug = product_name.lower().replace(" ", "-")
             page.goto(f"{BASE_URL}/game/{slug}", wait_until="networkidle",
                       timeout=60_000)
-            url_lower = page.url.lower()
+            final_url = page.url
+            url_lower = final_url.lower()
             if "/login" in url_lower or "sign_in" in url_lower or "sign-in" in url_lower:
                 raise RuntimeError("VGI login state expired")
     except RuntimeError as e:
         return {"timeseries":[], "rankings":[],
                 "warnings":[{"source":"vgi","level":"error",
-                    "message":f"{e}. Run: python scripts/auth/login_vgi.py"}]}
+                    "message":f"{e}. Run: python -m scripts.auth.login_vgi"}]}
     except Exception as e:
         return {"timeseries":[], "rankings":[],
                 "warnings":[{"source":"vgi","level":"error",
@@ -104,8 +106,15 @@ def fetch_vgi(steam_app_id: str, product_name: str,
     payload = captured.get("payload")
     if not payload:
         return {"timeseries":[], "rankings":[],
-                "warnings":[{"source":"vgi","level":"error",
-                    "message":"未能捕获 VGI 数据 XHR;页面可能改版,请检查 fetch_vgi"}]}
+                "warnings":[{"source":"vgi","level":"warn",
+                    "message":(f"VGI 未捕获数据 XHR (slug={slug!r}, "
+                               f"final_url={final_url}). 产品可能未在 VGI 收录,"
+                               f"或 SPA 路由/slug 与产品名不一致。建议在 product_cache.json "
+                               f"的 pc 字段加 vgi_slug 或 vgi_game_id 自定义。")}]}
 
     parsed = parse_vgi_payload(payload, start, end)
+    if not parsed["timeseries"] and not parsed["rankings"]:
+        warnings.append({"source":"vgi","level":"info",
+            "message":(f"VGI 接收到 XHR 但 [{start}..{end}] 区间内无数据 "
+                       f"(payload keys: {list(payload.keys())})")})
     return {**parsed, "warnings": warnings}

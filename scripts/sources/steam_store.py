@@ -5,7 +5,7 @@ from datetime import date
 import re
 import requests
 
-UA = "Mozilla/5.0 (compatible; 竞品取数/1.0)"
+UA = "Mozilla/5.0 (compatible; competitive-data-fetcher/1.0)"
 
 _TOP_URL = "https://store.steampowered.com/search/results/"
 _SEARCH_URL = "https://store.steampowered.com/api/storesearch/"
