@@ -11,7 +11,7 @@ import sys
 import time
 from pathlib import Path
 
-from scripts.common.browser import chromium_context
+from scripts.common.browser import chromium_context, chromium_persistent_context
 
 
 def wait_until_logged_in(
@@ -27,6 +27,7 @@ def wait_until_logged_in(
     timeout_seconds: int = 600,
     poll_interval: float = 1.5,
     settle_seconds: float = 3.0,
+    persistent_user_data_dir: str | Path | None = None,
 ) -> bool:
     """Open a headful browser, poll until user logs in, save storage_state.
 
@@ -59,7 +60,10 @@ def wait_until_logged_in(
         except Exception:
             pass
 
-    with chromium_context(headless=False) as (_browser, ctx, page):
+    cm = (chromium_persistent_context(persistent_user_data_dir, headless=False)
+          if persistent_user_data_dir
+          else chromium_context(headless=False))
+    with cm as (_browser, ctx, page):
         if success_xhr_url_substr:
             page.on("response", _on_resp)
         page.goto(target_url, timeout=60_000)
@@ -116,14 +120,18 @@ def wait_until_logged_in(
                               f"@ {c.get('domain')}", flush=True)
                         break
 
-            # Decision: prefer XHR signal > cookie signal > URL signal.
-            # XHR is only true when a real data response came back authenticated.
-            if success_xhr_url_substr:
-                logged_in = xhr_seen["hit"]
-            elif auth_cookie_names:
-                logged_in = cookies_ok
-            else:
-                logged_in = url_ok
+            # Decision: when multiple signals are configured, require ALL the
+            # configured ones (AND). When only one is configured, use it alone.
+            # This avoids false positives where some early/anonymous XHR matches
+            # before the real login completes.
+            checks = []
+            if success_xhr_url_substr is not None:
+                checks.append(xhr_seen["hit"])
+            if auth_cookie_names:
+                checks.append(cookies_ok)
+            if require_url_fragment is not None or login_url_fragments:
+                checks.append(url_ok)
+            logged_in = bool(checks) and all(checks)
 
             if logged_in:
                 print(f"[{site}] 检测到登录态,等待 {settle_seconds}s 让 cookie 落定...",

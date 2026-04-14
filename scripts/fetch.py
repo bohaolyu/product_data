@@ -10,6 +10,7 @@ from scripts.common.aggregator import aggregate
 from scripts.common.md_summary import render_summary
 from scripts.common.schema import SCHEMA_VERSION, validate_output
 from scripts.sources.sensor_tower import fetch_mobile
+from scripts.sources.sensor_tower_web import fetch_mobile_via_web
 from scripts.sources.steamcharts import fetch_pc_ccu
 from scripts.sources.steam_store import fetch_top_sellers_rank
 from scripts.sources.vgi import fetch_vgi
@@ -35,15 +36,44 @@ def run_fetch(*, platform: str, product: dict, regions: list[str],
 
     if platform == "mobile":
         token = os.environ.get("SENSOR_TOWER_TOKEN", "").strip()
-        if not token:
-            return {"status":"error",
-                    "error":"SENSOR_TOWER_TOKEN missing in .env",
-                    "stage":"sensor_tower"}
-        res = fetch_mobile(token, product, regions, start, end)
-        timeseries += res["timeseries"]
-        rankings  += res["rankings"]
-        warnings  += res["warnings"]
-        sources_used.append("sensor_tower")
+        api_ts: list[dict] = []
+        api_warnings: list[dict] = []
+        if token:
+            res = fetch_mobile(token, product, regions, start, end)
+            api_ts = res["timeseries"]
+            rankings += res["rankings"]
+            api_warnings = res["warnings"]
+            sources_used.append("sensor_tower")
+        else:
+            api_warnings.append({"source": "sensor_tower", "level": "warn",
+                "message": "SENSOR_TOWER_TOKEN missing — skipping API, will try web fallback"})
+
+        # Detect whether the API returned no real data (empty or only errors
+        # from the sensor_tower source). If so, fall back to web XHR.
+        api_errored_keys = {"sensor_tower"} & {
+            w["source"] for w in api_warnings if w.get("level") == "error"
+        }
+        api_has_data = bool(api_ts)
+        if not api_has_data or api_errored_keys:
+            web_res = fetch_mobile_via_web(product, regions, start, end)
+            if web_res["timeseries"]:
+                # Web succeeded — use its data, drop API's empty result, keep
+                # both warnings so the user can see what happened.
+                api_warnings.append({"source": "sensor_tower", "level": "info",
+                    "message": "API empty/errored — using ST web XHR fallback"})
+                timeseries += web_res["timeseries"]
+                rankings += web_res["rankings"]
+                warnings += api_warnings + web_res["warnings"]
+                sources_used.append("sensor_tower_web")
+            else:
+                # Both failed
+                timeseries += api_ts
+                warnings += api_warnings + web_res["warnings"]
+                if "sensor_tower_web" not in sources_used:
+                    sources_used.append("sensor_tower_web")
+        else:
+            timeseries += api_ts
+            warnings += api_warnings
     elif platform == "pc":
         steam_id = (product.get("pc") or {}).get("steam_app_id")
         if not steam_id:

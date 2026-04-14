@@ -20,7 +20,11 @@
       "Bash(python -c \"import json; d=json.load\\(open\\('.auth/baidu.json',encoding='utf-8'\\)\\); auth=[c['name'] for c in d['cookies'] if c['name'] in \\('BDUSS','BDUSS_BFESS','STOKEN','PTOKEN'\\)]; print\\('auth cookies present:', auth\\); print\\('total cookies:', len\\(d['cookies']\\)\\)\")",
       "Bash(python -c \"import json; d=json.load\\(open\\('.auth/douyin.json',encoding='utf-8'\\)\\); auth=[c['name'] for c in d['cookies'] if c['name'] in \\('sessionid','sessionid_ss','sid_guard','sid_tt','uid_tt','ttwid'\\)]; print\\('auth cookies:', auth\\); print\\('total:', len\\(d['cookies']\\)\\)\")",
       "Bash(python -c ':*)",
-      "Bash(python -c \"import json; d=json.load\\(open\\('.auth/baidu.json',encoding='utf-8'\\)\\); print\\('cookies:', len\\(d['cookies']\\)\\); print\\('names:', sorted\\(set\\(c['name'] for c in d['cookies']\\)\\)\\)\")"
+      "Bash(python -c \"import json; d=json.load\\(open\\('.auth/baidu.json',encoding='utf-8'\\)\\); print\\('cookies:', len\\(d['cookies']\\)\\); print\\('names:', sorted\\(set\\(c['name'] for c in d['cookies']\\)\\)\\)\")",
+      "Bash(python -c \"import json,sys; d=json.load\\(sys.stdin\\); print\\('cookies for sensortower.com:', sum\\(1 for c in d['cookies'] if 'sensortower' in c.get\\('domain',''\\)\\)\\)\")",
+      "Bash(python -c \"import json; d=json.load\\(open\\('.auth/st_web.json',encoding='utf-8'\\)\\); st=[c['name'] for c in d['cookies'] if 'sensortower' in c.get\\('domain',''\\)]; print\\('st cookies:', st\\); print\\('total:', len\\(d['cookies']\\)\\)\")",
+      "Bash(python -c \"import json; d=json.load\\(open\\('.auth/st_web.json',encoding='utf-8'\\)\\); print\\('cookies total:', len\\(d['cookies']\\)\\); print\\('names:', sorted\\(set\\(c['name'] for c in d['cookies']\\)\\)\\)\")",
+      "Bash(python -X utf8 -c ':*)"
     ]
   }
 }

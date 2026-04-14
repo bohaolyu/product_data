@@ -14,10 +14,13 @@ import pandas as pd
 from pytrends.request import TrendReq
 
 
-def _make_trendreq(retries: int = 3, backoff_factor: float = 2.0) -> TrendReq:
-    # pytrends has built-in retries (uses urllib3's Retry under the hood).
-    return TrendReq(hl="en-US", tz=480, timeout=(10, 30),
-                    retries=retries, backoff_factor=backoff_factor)
+def _make_trendreq() -> TrendReq:
+    # pytrends' `retries`/`backoff_factor` kwargs pass to urllib3.util.Retry,
+    # which in modern urllib3 (>=2) renamed `method_whitelist` to
+    # `allowed_methods`. Older pytrends versions still pass the old name.
+    # We disable pytrends' built-in retry (leave defaults) and do our own
+    # outer retry in `_query_one_region` instead.
+    return TrendReq(hl="en-US", tz=480, timeout=(10, 30))
 
 
 def _query_one_region(keyword: str, region: str, timeframe: str,
