@@ -1,19 +1,30 @@
-"""Interactive login to VGI. Saves Playwright storage_state to .auth/vgi.json."""
+"""Login to VGI. Saves Playwright storage_state to .auth/vgi.json.
+
+No interactive input — auto-detects login completion by URL polling AND
+cookie polling. Just complete the login in the popped-up Chromium window.
+"""
 from pathlib import Path
-from scripts.common.browser import chromium_context
+from scripts.common.login_helper import wait_until_logged_in
 
 AUTH_PATH = Path(".auth/vgi.json")
-URL = "https://app.sensortower.com/vgi"
+URL = "https://app.sensortower.com/users/sign_in?return_to=%2Fvgi"
+
 
 def main():
-    AUTH_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with chromium_context(headless=False) as (browser, ctx, page):
-        page.goto(URL, wait_until="networkidle", timeout=60_000)
-        print(f"[VGI] 浏览器已打开 {URL}")
-        print("[VGI] 请完成登录(含 MFA 等),看到已登录的主界面后,回到这里按回车保存登录态。")
-        input("按回车继续> ")
-        ctx.storage_state(path=str(AUTH_PATH))
-        print(f"[VGI] 登录态已保存到 {AUTH_PATH}")
+    return wait_until_logged_in(
+        site="VGI",
+        target_url=URL,
+        auth_path=AUTH_PATH,
+        login_url_fragments=("/sign_in", "/signin", "/sign-in", "/users/auth", "/users/password"),
+        require_url_fragment="/vgi",
+        # Sensor Tower's session cookie. Polled in addition to URL because
+        # OAuth redirects sometimes happen in popups and the main tab's URL
+        # never updates.
+        auth_cookie_names=("_sensor_tower_session", "remember_user_token"),
+        auth_cookie_domain_substr="sensortower.com",
+    )
+
 
 if __name__ == "__main__":
-    main()
+    ok = main()
+    raise SystemExit(0 if ok else 1)
