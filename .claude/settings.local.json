@@ -25,7 +25,13 @@
       "Bash(python -c \"import json; d=json.load\\(open\\('.auth/st_web.json',encoding='utf-8'\\)\\); st=[c['name'] for c in d['cookies'] if 'sensortower' in c.get\\('domain',''\\)]; print\\('st cookies:', st\\); print\\('total:', len\\(d['cookies']\\)\\)\")",
       "Bash(python -c \"import json; d=json.load\\(open\\('.auth/st_web.json',encoding='utf-8'\\)\\); print\\('cookies total:', len\\(d['cookies']\\)\\); print\\('names:', sorted\\(set\\(c['name'] for c in d['cookies']\\)\\)\\)\")",
       "Bash(python -X utf8 -c ':*)",
-      "Bash(python -c \"import json; d=json.load\\(open\\('.auth/feigua.json',encoding='utf-8'\\)\\); print\\('cookies total:', len\\(d['cookies']\\)\\)\")"
+      "Bash(python -c \"import json; d=json.load\\(open\\('.auth/feigua.json',encoding='utf-8'\\)\\); print\\('cookies total:', len\\(d['cookies']\\)\\)\")",
+      "Bash(python -c \"from scripts.sources.feigua_bili import fetch_feigua_bili, discover_base_id, parse_flow_trend, parse_relation_trend; print\\('ok'\\)\")",
+      "Bash(python -m pytest -x -q)",
+      "Bash(ls -la output/*20260407-20260414*)",
+      "Bash(python -c \"import json,sys; d=json.load\\(sys.stdin\\); print\\(json.dumps\\(d.get\\('洛克王国:世界'\\), ensure_ascii=False, indent=2\\)\\)\")",
+      "Bash(python -c \"import json; d=json.load\\(open\\('output/.product_cache.json','r',encoding='utf-8'\\)\\); print\\(list\\(d.keys\\(\\)\\)\\)\")",
+      "Bash(ls output/*王者*)"
     ]
   }
 }

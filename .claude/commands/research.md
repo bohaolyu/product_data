@@ -15,7 +15,11 @@ Project root: `E:/AI编程项目/竞品数据/`
    - **产品名** (if missing): free-text
    - **地区** (手游 only, if missing): 中国 / 美国 / 日本 / 韩国 / 其他(多选)
    - **时间范围** (if missing): 支持 `2024-10-01 到 2024-12-31` / `2024Q4` / `过去3个月` / `最近30天` 等自然语言
-   - **最终确认** (always): 摘要一遍"将查询 {产品} 的 {平台} 数据,地区 {X},时间 {Y-Z}" 请用户确认 y/n
+   - **前置信号** (always ask): 是否包含未上线游戏的前置信号?
+     - 手游 + 中国:点点数据 TapTap 预约榜排名 + 预约总数
+     - PC:VGI 愿望单数 + 愿望单排名 + 销量估算
+     - 选"是"→ 追加 `--with-preorder`;选"否"→ 跳过
+   - **最终确认** (always): 摘要一遍查询参数,请用户确认 y/n
 
 3. If 时间范围 only has one expression (like `2024Q4` or `过去3个月`), pass it as `--start` with no `--end`. Otherwise split into `--start` and `--end`.
 
@@ -27,7 +31,8 @@ Project root: `E:/AI编程项目/竞品数据/`
      --platform <mobile|pc> \
      --product "<产品名>" \
      [--regions <逗号分隔的中文或 ISO 地区>] \
-     --start <...> [--end <...>]
+     --start <...> [--end <...>] \
+     [--with-preorder]   # 用户选择"是"时追加
    ```
 
 6. Parse the single-line stdout JSON from the CLI:
