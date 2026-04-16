@@ -28,10 +28,18 @@ def _in_range(d_str: str, start: date, end: date) -> bool:
     return start <= d <= end
 
 
-def parse_vgi_payload(payload: dict, start: date, end: date) -> dict:
-    """Turn a VGI game API payload into timeseries + rankings records."""
+def parse_vgi_payload(payload: Any, start: date, end: date) -> dict:
+    """Turn a VGI game API payload into timeseries + rankings records.
+
+    Defensive: VGI occasionally returns a list (top-level array) or a dict
+    wrapping the game data under a top-level key (seen: `{"games": [...]}`
+    and `{"countries": [...], "regions": [...]}` which carries no daily
+    sales). Both are treated as 'no usable data' rather than crashing.
+    """
     timeseries: list[dict] = []
     rankings: list[dict] = []
+    if not isinstance(payload, dict):
+        return {"timeseries": timeseries, "rankings": rankings}
     sales = payload.get("sales") or {}
     for row in sales.get("daily") or []:
         d = row.get("date","")[:10]

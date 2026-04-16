@@ -18,6 +18,7 @@ from scripts.sources.baidu_index import fetch_baidu_index
 from scripts.sources.google_trends import fetch_google_trends
 from scripts.sources.douyin_index import fetch_douyin_index
 from scripts.sources.feigua_bili import fetch_feigua_bili
+from scripts.sources.diandian import fetch_diandian_reservations
 
 
 def _safe_name(s: str) -> str:
@@ -25,7 +26,9 @@ def _safe_name(s: str) -> str:
 
 
 def run_fetch(*, platform: str, product: dict, regions: list[str],
-              start: date, end: date, out_dir: str | Path) -> dict:
+              start: date, end: date, out_dir: str | Path,
+              with_rankings: bool = False,
+              with_preorder: bool = False) -> dict:
     """Main orchestrator. Returns {status, json_path, md_path, warnings}."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -40,7 +43,8 @@ def run_fetch(*, platform: str, product: dict, regions: list[str],
         api_ts: list[dict] = []
         api_warnings: list[dict] = []
         if token:
-            res = fetch_mobile(token, product, regions, start, end)
+            res = fetch_mobile(token, product, regions, start, end,
+                               with_rankings=with_rankings)
             api_ts = res["timeseries"]
             rankings += res["rankings"]
             api_warnings = res["warnings"]
@@ -86,11 +90,15 @@ def run_fetch(*, platform: str, product: dict, regions: list[str],
         res2 = fetch_top_sellers_rank(steam_id)
         rankings += res2["rankings"]; warnings += res2["warnings"]
         sources_used.append("steam_store")
-        res3 = fetch_vgi(steam_id, product.get("name_en") or product["name_input"],
-                        start, end)
-        timeseries += res3["timeseries"]; rankings += res3["rankings"]
-        warnings  += res3["warnings"]
-        sources_used.append("vgi")
+        if with_preorder:
+            res3 = fetch_vgi(steam_id, product.get("name_en") or product["name_input"],
+                            start, end)
+            timeseries += res3["timeseries"]; rankings += res3["rankings"]
+            warnings  += res3["warnings"]
+            sources_used.append("vgi")
+        else:
+            warnings.append({"source": "vgi", "level": "info",
+                "message": "VGI 愿望单/销量默认跳过 — 对未上线游戏有价值,用 --with-preorder 启用"})
     else:
         return {"status":"error","error":f"unknown platform: {platform}",
                 "stage":"router"}
@@ -110,11 +118,37 @@ def run_fetch(*, platform: str, product: dict, regions: list[str],
         d_ = fetch_douyin_index(cn_keyword, start, end)
         timeseries += d_["timeseries"]; warnings += d_["warnings"]
         sources_used.append("douyin_index")
-        # 飞瓜 B 站版 (CN-only): needs feigua_base_id from product cache
+        # 飞瓜 B 站版 (CN-only): needs feigua_base_id from product cache.
+        # If missing, fetch_feigua_bili auto-discovers via keyword search.
         feigua_base_id = (product.get("bili") or {}).get("feigua_base_id")
-        f_ = fetch_feigua_bili(feigua_base_id, start, end)
+        f_ = fetch_feigua_bili(feigua_base_id, start, end, keyword=cn_keyword)
         timeseries += f_["timeseries"]; warnings += f_["warnings"]
         sources_used.append("feigua_bili")
+        # Persist discovered baseId back into the product cache for next runs.
+        discovered = f_.get("discovered_base_id")
+        if discovered and not feigua_base_id:
+            try:
+                from scripts.common.product_resolver import ProductCache
+                CACHE_PATH = Path("output/.product_cache.json")
+                cache = ProductCache(CACHE_PATH)
+                entry = cache.get(product.get("name_input") or "") or dict(product)
+                entry.setdefault("bili", {})["feigua_base_id"] = discovered
+                cache.set(product.get("name_input") or entry.get("name_input"), entry)
+                cache.save()
+            except Exception as e:
+                warnings.append({"source": "feigua_bili", "level": "warn",
+                    "message": f"写入 baseId 到 product_cache 失败: {e}"})
+
+        # 点点数据 TapTap 预约榜 (CN, mobile, unreleased games)
+        # Opt-in via --with-preorder; only meaningful for mobile titles.
+        if platform == "mobile":
+            if with_preorder:
+                dd = fetch_diandian_reservations(cn_keyword, start, end)
+                timeseries += dd["timeseries"]; warnings += dd["warnings"]
+                sources_used.append("diandian")
+            else:
+                warnings.append({"source": "diandian", "level": "info",
+                    "message": "点点 TapTap 预约数据默认跳过 — 对未上线 CN 手游有价值,用 --with-preorder 启用"})
     else:
         warnings.append({"source":"baidu_index","level":"info",
             "message":"本次未包含 CN 区域,跳过百度指数"})

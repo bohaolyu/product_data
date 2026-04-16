@@ -21,3 +21,11 @@ def test_parse_empty_payload():
     out = parse_vgi_payload({}, start=date(2024,10,1), end=date(2024,10,2))
     assert out["timeseries"] == []
     assert out["rankings"] == []
+
+def test_parse_non_dict_payload_does_not_crash():
+    # VGI's XHR has been observed returning a top-level list or an
+    # unrelated-keys dict; both should gracefully degrade to empty rather
+    # than raising AttributeError.
+    for garbage in ([], [{"x": 1}], None, "oops", 42):
+        out = parse_vgi_payload(garbage, date(2024,10,1), date(2024,10,2))
+        assert out == {"timeseries": [], "rankings": []}

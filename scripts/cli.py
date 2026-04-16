@@ -81,6 +81,11 @@ def build_parser() -> argparse.ArgumentParser:
                    help="YYYY-MM-DD / 2024Q4 / 过去3个月 / 最近30天")
     p.add_argument("--end", default=None)
     p.add_argument("--out", default="output")
+    p.add_argument("--with-rankings", action="store_true",
+                   help="启用 ST top-chart 排名查询(默认关闭,每区/商店额外 2 次 API)")
+    p.add_argument("--with-preorder", action="store_true",
+                   help="启用未上线游戏的前置信号: mobile/CN → 点点 TapTap 预约数据; "
+                        "PC → VGI 愿望单+销量(默认关闭 — 这些源主要对未上线/冷门产品有价值)")
     return p
 
 
@@ -116,7 +121,9 @@ def main(argv: list[str] | None = None) -> int:
         return 3
 
     res = run_fetch(platform=args.platform, product=prod, regions=regions,
-                    start=start, end=end, out_dir=args.out)
+                    start=start, end=end, out_dir=args.out,
+                    with_rankings=args.with_rankings,
+                    with_preorder=args.with_preorder)
     if res["status"] != "ok":
         payload = {"status":"error", "error": res.get("error"),
             "stage": res.get("stage","fetch"),
