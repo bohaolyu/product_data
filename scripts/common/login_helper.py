@@ -24,6 +24,7 @@ def wait_until_logged_in(
     auth_cookie_names: tuple[str, ...] = (),
     auth_cookie_domain_substr: str | None = None,
     success_xhr_url_substr: str | None = None,
+    success_xhr_response_contains: str | None = None,
     timeout_seconds: int = 600,
     poll_interval: float = 1.5,
     settle_seconds: float = 3.0,
@@ -56,9 +57,19 @@ def wait_until_logged_in(
         if not success_xhr_url_substr:
             return
         try:
-            if (success_xhr_url_substr in resp.url and resp.ok
-                    and len(resp.body() or b"") > 50):
-                xhr_seen["hit"] = True
+            if success_xhr_url_substr not in resp.url or not resp.ok:
+                return
+            body = resp.body() or b""
+            if len(body) <= 50:
+                return
+            if success_xhr_response_contains:
+                try:
+                    txt = body.decode("utf-8", errors="replace")
+                except Exception:
+                    return
+                if success_xhr_response_contains not in txt:
+                    return
+            xhr_seen["hit"] = True
         except Exception:
             pass
 

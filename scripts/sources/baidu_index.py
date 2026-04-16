@@ -7,10 +7,16 @@ Splits into:
 
 The decryption algorithm uses a published community technique (character-pair
 substitution with a key from `/Interface/ptbk?uniqid=...`).
+
+Keyword punctuation: Baidu's `/api/AddWordApi/checkWordsExists` returns
+`status: 10003` for words containing `:`/`：`/`·` etc. — when this happens the
+SPA suppresses the SearchApi/index XHR. We automatically retry with a cleaned
+(punctuation-stripped) form of the keyword.
 """
 from __future__ import annotations
 
 import json
+import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -19,6 +25,17 @@ from urllib.parse import quote
 from scripts.common.browser import chromium_context, require_state
 
 AUTH_PATH = Path(".auth/baidu.json")
+
+_PUNCT_RE = re.compile(r"[:\uff1a\u00b7\u30fb\u2027\-\s]+")
+
+
+def _candidate_keywords(keyword: str) -> list[str]:
+    """Return [original, cleaned] (dedup'd, non-empty)."""
+    out = [keyword]
+    cleaned = _PUNCT_RE.sub("", keyword)
+    if cleaned and cleaned != keyword:
+        out.append(cleaned)
+    return out
 
 
 def parse_baidu_plain(plain: dict, start: date, end: date) -> dict:
@@ -66,6 +83,19 @@ def _baidu_days(start: date, end: date) -> int:
     return 365
 
 
+def _try_fetch_one(page, keyword: str, days: int,
+                   index_payload: dict, ptbk: dict) -> bool:
+    """Navigate to baidu index for one keyword. Returns True on success."""
+    kw = quote(keyword)
+    url = (f"https://index.baidu.com/v2/main/index.html#/trend/"
+           f"{kw}?words={kw}&days={days}")
+    page.goto(url, wait_until="networkidle", timeout=60_000)
+    page.wait_for_timeout(2000)
+    if "passport" in page.url or "/login" in page.url.lower():
+        raise RuntimeError("百度指数 登录已失效")
+    return bool((index_payload.get("data") or {}).get("userIndexes"))
+
+
 def fetch_baidu_index(keyword: str, start: date, end: date) -> dict:
     warnings: list[dict] = []
     try:
@@ -83,14 +113,12 @@ def fetch_baidu_index(keyword: str, start: date, end: date) -> dict:
 
     index_payload: dict[str, Any] = {}
     ptbk: dict[str, str] = {"v": ""}
+    # Track whether checkWordsExists came back with a non-0 word status
+    # (10003 = not in dictionary), to give a clearer error message.
+    word_status: dict[str, Any] = {}
 
     def _on_response(resp):
         url = resp.url
-        # Real endpoints (verified by XHR sniff):
-        #   /api/SearchApi/index?word=...&days=N         → cipher payload
-        #   /Interface/ptbk?uniqid=...                   → decrypt key
-        # Guard with a `?` boundary so we don't catch /api/SearchApi/thumbnail
-        # or /api/FeedSearchApi/getFeedIndex (different endpoints).
         if "/api/SearchApi/index?" in url and resp.ok:
             try:
                 j = resp.json()
@@ -107,18 +135,37 @@ def fetch_baidu_index(keyword: str, start: date, end: date) -> dict:
                     ptbk["v"] = key
             except Exception:
                 pass
+        elif "/api/AddWordApi/checkWordsExists" in url and resp.ok:
+            try:
+                j = resp.json()
+                result = (j.get("data") or {}).get("result") or []
+                # Preserve ALL negative statuses; positive (existing) leaves
+                # the record empty and the index XHR fires normally.
+                for r in result:
+                    st = r.get("status")
+                    if st:  # 0 = OK; anything else is a problem
+                        word_status[r.get("word") or ""] = st
+            except Exception:
+                pass
 
+    candidates = _candidate_keywords(keyword)
+    used_kw = keyword
     try:
         with chromium_context(storage_state=AUTH_PATH, headless=True) as (_, _, page):
             page.on("response", _on_response)
-            kw = quote(keyword)
-            url = (f"https://index.baidu.com/v2/main/index.html#/trend/"
-                   f"{kw}?words={kw}&days={days}")
-            page.goto(url, wait_until="networkidle", timeout=60_000)
-            # Some XHRs fire after networkidle; give them a moment.
-            page.wait_for_timeout(2000)
-            if "passport" in page.url or "/login" in page.url.lower():
-                raise RuntimeError("百度指数 登录已失效")
+            for kw in candidates:
+                index_payload.clear()
+                if _try_fetch_one(page, kw, days, index_payload, ptbk):
+                    used_kw = kw
+                    if kw != keyword:
+                        warnings.append({"source":"baidu_index","level":"info",
+                            "message":f"原关键词 {keyword!r} 未被百度索引"
+                                     f"(checkWordsExists status={word_status.get(keyword)}),"
+                                     f"改用清理后 {kw!r} 命中"})
+                    break
+            else:
+                # Exhausted candidates; leave index_payload as-is (probably empty).
+                pass
     except RuntimeError as e:
         return {"timeseries":[], "warnings":[
             {"source":"baidu_index","level":"error",
@@ -130,6 +177,9 @@ def fetch_baidu_index(keyword: str, start: date, end: date) -> dict:
     try:
         data = index_payload.get("data") or {}
         if not data.get("userIndexes"):
+            if word_status:
+                hints = ", ".join(f"{w!r} status={s}" for w, s in word_status.items())
+                raise ValueError(f"该词不在百度指数库 (checkWordsExists: {hints})")
             raise ValueError("未捕获到 SearchApi/index 响应")
         idx0 = data["userIndexes"][0]
         cipher = idx0["all"]["data"]
@@ -138,12 +188,12 @@ def fetch_baidu_index(keyword: str, start: date, end: date) -> dict:
         if not key:
             raise ValueError("未拿到 ptbk decrypt key")
         plain_str = _decrypt(cipher, key)
-        plain_payload = {"keyword": keyword, "all": plain_str,
+        plain_payload = {"keyword": used_kw, "all": plain_str,
                          "startDate": sd, "endDate": end.isoformat()}
     except Exception as e:
-        return {"timeseries":[], "warnings":[
+        return {"timeseries":[], "warnings": warnings + [
             {"source":"baidu_index","level":"error",
-             "message":f"百度指数解密失败: {e}(加密方案可能已变更)"}]}
+             "message":f"百度指数解密失败: {e}"}]}
 
     parsed = parse_baidu_plain(plain_payload, start, end)
     return {**parsed, "warnings": warnings}
