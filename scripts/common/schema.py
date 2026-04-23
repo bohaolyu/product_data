@@ -10,7 +10,7 @@ from jsonschema import validate as _jsonschema_validate
 SCHEMA_VERSION = "1.0"
 
 Store = Literal["ios","google_play","steamcharts","steam_store","vgi",
-                "baidu","google_trends","douyin"]
+                "baidu","google_trends","douyin","feigua_bili","diandian"]
 Chart = Literal["top_free_games","top_grossing_games",
                 "steam_top_seller","vgi_wishlist_rank"]
 
